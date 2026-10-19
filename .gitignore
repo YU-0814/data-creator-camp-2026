@@ -1,0 +1,8 @@
+*.pt
+*.safetensors
+mission3/kanana-1.5-8b-base/
+/data/
+mission2/notebook/audio_cache/
+outputs/
+__pycache__/
+.ipynb_checkpoints/
