@@ -76,37 +76,40 @@ The transcript arrives piece by piece and the model sees only the call so far, w
 
 ### 4-1. A prediction at every piece (IoU, averaged over pieces)
 
-**Analysis.** The Mission 3 model scores 0.627 on the whole call but 0.490 over all pieces. Early in the call no symptom reaches 0.5 and the empty answer scores 0, although the probabilities still rank the true symptoms higher (ROC-AUC 0.589 at the empty moments).
+**Analysis.** The Mission 3 model scores 0.627 on the whole call but 0.490 over all pieces. Early in the call no symptom reaches 0.5 and the empty answer scores 0, although the probabilities still rank the true symptoms higher (ROC-AUC 0.589).
 
-**Design: calibration head.** With the LLM frozen, a 769-parameter MLP reads a symptom's logit, the other eight logits and log t, and corrects the logit. The threshold stays at 0.5. The 0/1 answer cannot be differentiated, so the head is trained to maximize the expected IoU of the answer (Nowozin, 2014).
+**Design: calibration head.** With the LLM frozen, a 769-parameter MLP corrects each symptom's logit from the nine logits and log t. The threshold stays at 0.5. It is trained to maximize the expected IoU of the answer (Nowozin, 2014).
 
 <p align="center"><img src="mission4/notebook/figures/iou_head_structure.png" width="340"></p>
 
-**Design: per-piece training.** The LLM is causal, so one forward pass gives a prediction at the end of every piece. The Mission 3 loss is averaged over the pieces, and the LoRA updates of three seeds are averaged into one adapter.
+**Design: per-piece training.** The loss is taken at the end of every piece in one forward pass, and the LoRA updates of three seeds are averaged into one adapter.
 
-**Result.** The head adds 0.034, per-piece training adds 0.010 only together with the head, and the seed ensemble gives 0.5373.
+**Result.** The head adds 0.034, per-piece training adds 0.010 with the head, and the seed ensemble gives 0.5373. With the head, the empty answers at pieces 1–3 (43–53%) disappear.
 
 <p align="center"><img src="figures/m4_per_piece_table.png" width="700"></p>
-
-With the head, the empty answers at pieces 1–3 (43–53%, hatched) disappear, and the score rises most early in the call.
 
 <p align="center"><img src="figures/m4_calibration_head.png" width="440"></p>
 
 ### 4-2. One answer per call, and when to give it (macro F1 × earliness)
 
-The model stops once per call, with a 0.5 rule and without knowing the length of the call. Stopping every call at the same piece gives 0.446 at best.
-
-**Design: stop head.** With the LLM frozen, an MLP outputs a stop probability at every piece, and the call stops when it first reaches 0.5 (from the 5th piece on). Head ① reads log t and the nine symptom probabilities, and head ② also reads the LLM's hidden state. The loss follows ELECTS (Rußwurm et al., 2023): the symptom loss where the head is likely to stop, minus a reward for stopping early and correctly.
+**Design: stop head.** With the LLM frozen, an MLP outputs a stop probability at every piece, and the call stops when it first reaches 0.5. Head ① reads log t and the nine symptom probabilities, and head ② also reads the LLM's hidden state. The loss follows ELECTS (Rußwurm et al., 2023).
 
 <p align="center"><img src="mission4/notebook/figures/stop_head_structure.png" width="400"></p>
 
-**Result.** 0.507 with head ①, 0.518 with head ②, and 0.520 with the seed ensemble.
+**Result.** 0.447 with one stop time for all calls, 0.507 with head ①, 0.518 with head ②, and 0.520 with the seed ensemble.
 
 <p align="center"><img src="figures/m4_stop_head_table.png" width="700"></p>
 
-**Analysis: what the hidden state adds.** Head ② gains most in the calls it stops one piece later than head ① (below). We then took the direction in the hidden state that predicts whether waiting is better than stopping, after removing what the probabilities and log t explain (the delay score; its label uses the answer, so it is for analysis only). Erasing it from the input of head ② lowers 0.518 to 0.511, while erasing a control direction changes nothing. The delayed calls are those where the caller is still describing a medical history or how the accident happened.
+**Analysis design: delay score.** To find what head ② reads in the hidden state beyond the probabilities:
 
-<p align="center"><img src="figures/m4_stop_time_shift.png" width="560"></p>
+1. Label every moment by whether waiting gives a higher 4-2 score than stopping (for analysis only).
+2. Remove what the probabilities and log t explain from the label and from the hidden state.
+3. Fit one linear direction from the remaining hidden state to the remaining label: the delay score.
+4. Erase the delay score from the input of head ②.
+
+<p align="center"><img src="mission4/notebook/figures/delay_score_structure.png" width="420"></p>
+
+**Finding.** Erasing the delay score lowers head ② from 0.518 to 0.511, while erasing a control score from shuffled labels leaves 0.518. Head ② uses information about waiting that the probabilities do not show.
 
 [notebook](mission4/notebook/MISSION4.ipynb)
 
