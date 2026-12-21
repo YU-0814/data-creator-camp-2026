@@ -78,35 +78,37 @@ The transcript arrives piece by piece and the model sees only the call so far. T
 
 The score of a piece is the IoU between the predicted and the true symptom sets. It is averaged over the pieces of a call and then over calls.
 
-**Mission 3 models give no answer early in the call: 0.490.** Kanana scores 0.627 on the whole call but 0.490 averaged over all pieces. Early on no symptom reaches 0.5, so the prediction is empty and the piece scores 0 (43–53% of the predictions at pieces 1–3). The probabilities still rank the symptoms at those moments (ROC-AUC 0.589, average of three LLMs).
+**Mission 3 models give no answer early in the call: 0.490.** Kanana scores 0.627 on the whole call but 0.490 averaged over all pieces. Early on no symptom reaches 0.5, so the prediction is empty and the piece scores 0 (43–53% of the predictions at pieces 1–3). The probabilities still rank the symptoms at those moments (ROC-AUC 0.589, average of three LLMs). Below, the score at piece t (solid), its average over pieces (dashed) and the score on the whole call (dotted).
 
-**Calibration head: 0.524.** A 769-parameter MLP takes the nine logits and log t and corrects the logits. Symptoms with a corrected probability of 0.5 or more are selected, so the threshold stays at 0.5. The LLM is frozen and the head is trained on the Train set to maximize the expected IoU (Nowozin, 2014). Empty predictions at pieces 1–3 go to 0%.
+<p align="center"><img src="figures/m4_score_by_piece.png" width="760"></p>
 
-**Per-piece training with the head: 0.534, seed ensemble 0.537.** Training the LLM with the loss averaged over every piece changes little by itself (0.489) and adds 0.010 together with the head. Averaging the LoRA weights of the three seeds gives 0.537 (Val, 3 seeds, mean ± std).
+**Calibration head: 0.524.** A 769-parameter MLP takes the nine logits and log t and corrects the logits. Symptoms with a corrected probability of 0.5 or more are selected, so the threshold stays at 0.5. The LLM is frozen and the head is trained on the Train set to maximize the expected IoU (Nowozin, 2014). Empty predictions at pieces 1–3 go to 0%. Top: the answers at piece t (empty, all wrong, partly right, all right) without the head (hatched) and with it (solid). Bottom: the score at piece t.
 
-| Training and decision | A.X 3.1 Light | HyperCLOVA X SEED Omni 8B | Kanana-1.5-8B |
-|---|---|---|---|
-| Mission 3 model | 0.4784 ± 0.0082 | 0.4866 ± 0.0064 | 0.4902 ± 0.0054 |
-| Mission 3 model + calibration head | 0.5172 ± 0.0007 | 0.5210 ± 0.0017 | 0.5238 ± 0.0011 |
-| Per-piece training | 0.4862 ± 0.0017 | 0.4872 ± 0.0019 | 0.4892 ± 0.0015 |
-| Per-piece training + calibration head | 0.5301 ± 0.0006 | 0.5323 ± 0.0016 | 0.5338 ± 0.0012 |
-| Seed ensemble (weights of three seeds averaged) | 0.5312 | 0.5343 | **0.5373** |
+<p align="center"><img src="figures/m4_calibration_head.png" width="440"></p>
+
+**Per-piece training with the head: 0.534, seed ensemble 0.537.** Training the LLM with the loss averaged over every piece changes little by itself (0.489) and adds 0.010 together with the head. Averaging the LoRA weights of the three seeds gives 0.537. Rows: the Mission 3 model and per-piece training, each without and with the head, and the seed ensemble.
+
+<p align="center"><img src="figures/m4_per_piece_table.png" width="700"></p>
 
 ### 4-2. One answer per call, and when to give it
 
 The model stops once per call and only the answer at that piece is scored: macro F1 × earliness, where earliness is higher the earlier the stop (a stop before piece 5 counts as piece 5). The stop decision also uses 0.5, and the total length of the call cannot be used. The answer is the symptoms with probability 0.5 or more from the per-piece LLM, without the calibration head.
 
-**The same stop time for every call: 0.446.** The best fixed time is piece 11 (average of three LLMs).
+**The same stop time for every call: 0.446.** With a later stop, macro F1 (blue) rises and earliness (gray) falls. Their product (red) is highest at piece 11 (average of three LLMs).
 
-**Stop head: 0.507 with the probabilities, 0.518 with the hidden state.** An MLP outputs a stop probability at each piece and the call stops at the first piece from the 5th on where it is 0.5 or more. One head sees log t and the nine symptom probabilities, the other also sees the LLM's hidden state. The LLM and its classifier are frozen. The loss follows ELECTS (Rußwurm et al., 2023): the BCE of the symptom prediction weighted by the probability of first stopping at each piece, plus a reward for stopping early and correctly. The seed ensemble of the hidden-state head gives 0.520 (Val, 3 seeds, mean ± std).
+<p align="center"><img src="figures/m4_fixed_stop_time.png" width="560"></p>
 
-| LLM | Fixed stop time | Stop head (probabilities) | Stop head (hidden state + probabilities) | Seed ensemble (hidden state + probabilities) |
-|---|---|---|---|---|
-| Kanana-1.5-8B | 0.447 ± 0.002 | 0.507 ± 0.003 | 0.518 ± 0.002 | **0.520** |
-| HyperCLOVA X SEED Omni 8B | 0.445 ± 0.001 | 0.506 ± 0.003 | 0.515 ± 0.003 | 0.517 |
-| A.X 3.1 Light | 0.446 ± 0.001 | 0.506 ± 0.001 | 0.515 ± 0.003 | 0.517 |
+**Stop head: 0.507 with the probabilities, 0.518 with the hidden state.** An MLP outputs a stop probability at each piece and the call stops at the first piece from the 5th on where it is 0.5 or more. One head sees log t and the nine symptom probabilities, the other also sees the LLM's hidden state. The LLM and its classifier are frozen. The loss follows ELECTS (Rußwurm et al., 2023): the BCE of the symptom prediction weighted by the probability of first stopping at each piece, plus a reward for stopping early and correctly. The seed ensemble of the hidden-state head gives 0.520. Columns: fixed stop time, stop head with the probabilities, stop head with the hidden state and the probabilities, and its seed ensemble (Val, 3 seeds, mean ± std).
 
-**What the hidden state adds.** Compared with the probability head, the gain is largest in calls stopped one piece later and disappears when the stop is much later. To see what the head reads, every moment is labeled by whether waiting or stopping gives the higher 4-2 score (for analysis only: the label uses the answer and the length of the call), the part explained by the probabilities and log t is removed, and the direction in the hidden state that predicts the label is taken as a delay score (TCAV, Kim et al., 2018; LEACE, Belrose et al., 2023). Erasing the delay score from the hidden state lowers the head from 0.518 to 0.511, while erasing a control score built from shuffled labels leaves it at 0.518. In the calls where it delays the stop, the caller is often still describing a medical history or how the accident happened.
+<p align="center"><img src="figures/m4_stop_head_table.png" width="700"></p>
+
+**What the hidden state adds.** Compared with the probability head, the gain is largest in calls stopped one piece later and disappears when the stop is much later. Below, the change in the 4-2 score (red) by how many pieces later (right) or earlier (left) the hidden-state head stops.
+
+<p align="center"><img src="figures/m4_stop_time_shift.png" width="560"></p>
+
+To see what the head reads, every moment is labeled by whether waiting or stopping gives the higher 4-2 score (for analysis only: the label uses the answer and the length of the call), the part explained by the probabilities and log t is removed, and the direction in the hidden state that predicts the label is taken as a delay score (TCAV, Kim et al., 2018; LEACE, Belrose et al., 2023). Erasing the delay score from the hidden state lowers the head from 0.518 to 0.511, while erasing a control score built from shuffled labels leaves it at 0.518. In the calls where it delays the stop, the caller is often still describing a medical history or how the accident happened.
+
+<p align="center"><img src="figures/m4_delay_score_table.png" width="420"></p>
 
 [notebook](mission4/notebook/MISSION4.ipynb), model diagrams in [mission4/notebook/figures](mission4/notebook/figures)
 
