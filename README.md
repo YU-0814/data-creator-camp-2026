@@ -121,7 +121,9 @@ With the head, the empty answers at pieces 1–3 (43–53%) disappear.
 
 ## Run
 
-Every mission folder has the same layout:
+The data (AI-Hub) and the trained weights are not in this repository.
+
+### Layout
 
 ```
 mission{1,2,3,4}/
@@ -132,7 +134,7 @@ mission{1,2,3,4}/
   notebook/figures/            model diagrams (mission 4)
 ```
 
-Inference, for example Mission 2:
+### Inference
 
 ```bash
 cd mission2
@@ -141,16 +143,20 @@ python inference.py --audio_dir <wav folder> --label_dir <json folder> \
     --ckpt_path model.pt --output ./outputs/mission2.csv
 ```
 
-The data (AI-Hub) and the trained weights are not in this repository. All paths are relative to the repository.
-
-- **Data.** Put the competition data (its `Training/` and `Validation/` folders) in `data/`. The Mission 4 training scripts take the data folder as `--data_dir`.
-- **Mission 2 audio cache.** The Mission 2 training scripts read the utterances from a decoded 8 kHz cache in `mission2/notebook/audio_cache/` (`{split}.int16.bin` with `{split}.index.npz`).
-- **Pretrained models.** The training scripts download them from Hugging Face (`team-lucid/hubert-large-korean`, `kakaocorp/kanana-1.5-8b-base`, ...).
-- **Kanana for inference.** Mission 3 loads it from `mission3/kanana-1.5-8b-base/`, and Mission 4 from `mission4/kanana-1.5-8b-base/`.
-- **Mission 4 inference.** It takes `--mission 4-1` or `--mission 4-2` ([mission4/README.md](mission4/README.md)).
+- Mission 4 also takes `--mission 4-1` or `--mission 4-2` ([mission4/README.md](mission4/README.md)).
+- Missions 3 and 4 load Kanana from their own folder:
 
 ```bash
 huggingface-cli download kakaocorp/kanana-1.5-8b-base --local-dir mission3/kanana-1.5-8b-base
+huggingface-cli download kakaocorp/kanana-1.5-8b-base --local-dir mission4/kanana-1.5-8b-base
 ```
+
+### Training
+
+- **Data.** Put the competition data (its `Training/` and `Validation/` folders) in `data/`. All paths are relative to the repository. The Mission 4 scripts take the folder as `--data_dir`.
+- **Mission 2 audio cache.** The scripts read the utterances from a decoded 8 kHz cache in `mission2/notebook/audio_cache/` (`{split}.int16.bin` with `{split}.index.npz`).
+- **Pretrained models.** The scripts download them from Hugging Face (`team-lucid/hubert-large-korean`, `kakaocorp/kanana-1.5-8b-base`, ...).
+
+### Third-party code
 
 Mission 1 includes model code from [WeSpeaker](https://github.com/wenet-e2e/wespeaker) (Apache-2.0, `mission1/licenses/`), and Mission 2 the ResNetSE34V2 code from [voxceleb_trainer](https://github.com/clovaai/voxceleb_trainer) (MIT).
