@@ -1,16 +1,10 @@
 # 119 Emergency Calls: Speaker and Symptom Recognition
 
-Four tasks on Korean 119 emergency calls (recordings and transcripts): the caller's gender from audio, caller or dispatcher for each utterance, the patient's symptoms from the transcript, and the symptoms while the call is still in progress. Team Melius, 2026 Data+AI Creator Camp (university track): Missions 1–3 are the preliminary round (October 2026) and Mission 4 is the final round (November 2026). Slides (Korean): [Melius.pptx](Melius.pptx) for the preliminary round, [Melius_mission4.pptx](Melius_mission4.pptx) for the final round.
+Four tasks on Korean 119 emergency calls (recordings and transcripts): the caller's gender from audio, caller or dispatcher for each utterance, the patient's symptoms from the transcript, and the symptoms while the call is still in progress. Team Melius, 2026 Data+AI Creator Camp (university track): Missions 1–3 are the preliminary round (October 2026) and Mission 4 is the final round (November 2026). Slides (Korean): [Melius.pdf](Melius.pdf) for the preliminary round, [Melius_mission4.pdf](Melius_mission4.pdf) for the final round.
 
 Rules of both rounds: only the provided data (AI-Hub, 119 emergency call speech recognition, Seoul calls for training), Validation never used for training, and every decision threshold fixed at 0.5. All scores are on the Validation set (3,640 calls).
 
-| Task | Input | Metric | Final model | Val |
-|---|---|---|---|---|
-| 1. Caller gender | caller's audio | accuracy | VoxCeleb-pretrained ResNet34 (frozen) + LR | **98.38%** |
-| 2. Caller or dispatcher | one utterance | accuracy | HuBERT-large-korean, fine-tuned | **93.14%** |
-| 3. Patient symptoms (9 classes, multi-label) | call transcript | macro F1 | Kanana-1.5-8B + LoRA, 3 seeds averaged | **0.668** |
-| 4-1. Symptoms at every piece of a call in progress | transcript so far | IoU, averaged over pieces | Kanana-1.5-8B + LoRA, 3 seeds averaged + calibration head | **0.537** |
-| 4-2. Symptoms with one early stop per call | transcript so far | macro F1 × earliness | the same LLM + stop head | **0.520** |
+<p align="center"><img src="figures/summary_table.png" width="860"></p>
 
 ## Mission 1. Caller gender: 98.38%
 
