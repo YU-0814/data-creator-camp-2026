@@ -2,7 +2,7 @@
 
 Four tasks on Korean 119 emergency calls (recordings and transcripts): the caller's gender from audio, caller or dispatcher for each utterance, the patient's symptoms from the transcript, and the symptoms while the call is still in progress.
 
-Team Melius, 2026 Data+AI Creator Camp (university track). Missions 1–3 are the preliminary round (October 2026) and Mission 4 is the final round (November 2026).
+Team Melius, 2026 Data+AI Creator Camp (university track), placed between 4th and 9th out of 113 teams. Missions 1–3 are the preliminary round (October 2026) and Mission 4 is the final round (November 2026).
 
 Slides (Korean): [Melius.pdf](Melius.pdf) for the preliminary round, [Melius_mission4.pdf](Melius_mission4.pdf) for the final round.
 
