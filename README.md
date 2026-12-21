@@ -1,14 +1,16 @@
 # 119 Emergency Calls: Speaker and Symptom Recognition
 
-Three tasks on Korean 119 emergency calls (recordings and transcripts): the caller's gender from audio, caller or dispatcher for each utterance, and the patient's symptoms from the transcript. Team Melius, 2026 Data+AI Creator Camp (university track, preliminary round), October 2026. Slides (Korean): [Melius.pptx](Melius.pptx).
+Four tasks on Korean 119 emergency calls (recordings and transcripts): the caller's gender from audio, caller or dispatcher for each utterance, the patient's symptoms from the transcript, and the symptoms while the call is still in progress. Team Melius, 2026 Data+AI Creator Camp (university track): Missions 1–3 are the preliminary round (October 2026) and Mission 4 is the final round (November 2026). Slides (Korean): [Melius.pptx](Melius.pptx) for the preliminary round, [Melius_mission4.pptx](Melius_mission4.pptx) for the final round.
 
-Rules of the round: only the provided data (AI-Hub, 119 emergency call speech recognition, Seoul calls for training), Validation never used for training, and every decision threshold fixed at 0.5. All scores are on the Validation set (3,640 calls).
+Rules of both rounds: only the provided data (AI-Hub, 119 emergency call speech recognition, Seoul calls for training), Validation never used for training, and every decision threshold fixed at 0.5. All scores are on the Validation set (3,640 calls).
 
 | Task | Input | Metric | Final model | Val |
 |---|---|---|---|---|
 | 1. Caller gender | caller's audio | accuracy | VoxCeleb-pretrained ResNet34 (frozen) + LR | **98.38%** |
 | 2. Caller or dispatcher | one utterance | accuracy | HuBERT-large-korean, fine-tuned | **93.14%** |
 | 3. Patient symptoms (9 classes, multi-label) | call transcript | macro F1 | Kanana-1.5-8B + LoRA, 3 seeds averaged | **0.668** |
+| 4-1. Symptoms at every piece of a call in progress | transcript so far | IoU, averaged over pieces | Kanana-1.5-8B + LoRA, 3 seeds averaged + calibration head | **0.537** |
+| 4-2. Symptoms with one early stop per call | transcript so far | macro F1 × earliness | the same LLM + stop head | **0.520** |
 
 ## Mission 1. Caller gender: 98.38%
 
@@ -68,14 +70,55 @@ Positives that only Kanana gets right survive full shuffling 44.1% of the time, 
 
 Many of the remaining errors are calls whose label does not match what was said, and symptoms that often come together (nausea, dizziness, vomiting) are confused with each other. [notebook](mission3/notebook/MISSION3.ipynb)
 
+## Mission 4. Symptoms while the call is in progress: 4-1 0.537, 4-2 0.520
+
+The transcript arrives piece by piece and the model sees only the call so far. The label is the one for the whole call, so a symptom mentioned later is already part of the answer at the first piece.
+
+### 4-1. A prediction at every piece
+
+The score of a piece is the IoU between the predicted and the true symptom sets. It is averaged over the pieces of a call and then over calls.
+
+**Mission 3 models give no answer early in the call: 0.490.** Kanana scores 0.627 on the whole call but 0.490 averaged over all pieces. Early on no symptom reaches 0.5, so the prediction is empty and the piece scores 0 (43–53% of the predictions at pieces 1–3). The probabilities still rank the symptoms at those moments (ROC-AUC 0.589, average of three LLMs).
+
+**Calibration head: 0.524.** A 769-parameter MLP takes the nine logits and log t and corrects the logits. Symptoms with a corrected probability of 0.5 or more are selected, so the threshold stays at 0.5. The LLM is frozen and the head is trained on the Train set to maximize the expected IoU (Nowozin, 2014). Empty predictions at pieces 1–3 go to 0%.
+
+**Per-piece training with the head: 0.534, seed ensemble 0.537.** Training the LLM with the loss averaged over every piece changes little by itself (0.489) and adds 0.010 together with the head. Averaging the LoRA weights of the three seeds gives 0.537 (Val, 3 seeds, mean ± std).
+
+| Training and decision | A.X 3.1 Light | HyperCLOVA X SEED Omni 8B | Kanana-1.5-8B |
+|---|---|---|---|
+| Mission 3 model | 0.4784 ± 0.0082 | 0.4866 ± 0.0064 | 0.4902 ± 0.0054 |
+| Mission 3 model + calibration head | 0.5172 ± 0.0007 | 0.5210 ± 0.0017 | 0.5238 ± 0.0011 |
+| Per-piece training | 0.4862 ± 0.0017 | 0.4872 ± 0.0019 | 0.4892 ± 0.0015 |
+| Per-piece training + calibration head | 0.5301 ± 0.0006 | 0.5323 ± 0.0016 | 0.5338 ± 0.0012 |
+| Seed ensemble (weights of three seeds averaged) | 0.5312 | 0.5343 | **0.5373** |
+
+### 4-2. One answer per call, and when to give it
+
+The model stops once per call and only the answer at that piece is scored: macro F1 × earliness, where earliness is higher the earlier the stop (a stop before piece 5 counts as piece 5). The stop decision also uses 0.5, and the total length of the call cannot be used. The answer is the symptoms with probability 0.5 or more from the per-piece LLM, without the calibration head.
+
+**The same stop time for every call: 0.446.** The best fixed time is piece 11 (average of three LLMs).
+
+**Stop head: 0.507 with the probabilities, 0.518 with the hidden state.** An MLP outputs a stop probability at each piece and the call stops at the first piece from the 5th on where it is 0.5 or more. One head sees log t and the nine symptom probabilities, the other also sees the LLM's hidden state. The LLM and its classifier are frozen. The loss follows ELECTS (Rußwurm et al., 2023): the BCE of the symptom prediction weighted by the probability of first stopping at each piece, plus a reward for stopping early and correctly. The seed ensemble of the hidden-state head gives 0.520 (Val, 3 seeds, mean ± std).
+
+| LLM | Fixed stop time | Stop head (probabilities) | Stop head (hidden state + probabilities) | Seed ensemble (hidden state + probabilities) |
+|---|---|---|---|---|
+| Kanana-1.5-8B | 0.447 ± 0.002 | 0.507 ± 0.003 | 0.518 ± 0.002 | **0.520** |
+| HyperCLOVA X SEED Omni 8B | 0.445 ± 0.001 | 0.506 ± 0.003 | 0.515 ± 0.003 | 0.517 |
+| A.X 3.1 Light | 0.446 ± 0.001 | 0.506 ± 0.001 | 0.515 ± 0.003 | 0.517 |
+
+**What the hidden state adds.** Compared with the probability head, the gain is largest in calls stopped one piece later and disappears when the stop is much later. To see what the head reads, every moment is labeled by whether waiting or stopping gives the higher 4-2 score (for analysis only: the label uses the answer and the length of the call), the part explained by the probabilities and log t is removed, and the direction in the hidden state that predicts the label is taken as a delay score (TCAV, Kim et al., 2018; LEACE, Belrose et al., 2023). Erasing the delay score from the hidden state lowers the head from 0.518 to 0.511, while erasing a control score built from shuffled labels leaves it at 0.518. In the calls where it delays the stop, the caller is often still describing a medical history or how the accident happened.
+
+[notebook](mission4/notebook/MISSION4.ipynb), model diagrams in [mission4/notebook/figures](mission4/notebook/figures)
+
 ## Run
 
 ```
-mission{1,2,3}/
+mission{1,2,3,4}/
   inference.py, model.py       submitted inference, one command per task
   requirements.txt, README.md  environment, command, model size and inference time
   notebook/MISSION{N}.ipynb    experiments, executed, in the order of the slides
-  notebook/code/               training and analysis scripts (missions 2 and 3)
+  notebook/code/               training and analysis scripts (missions 2, 3 and 4)
+  notebook/figures/            model diagrams (mission 4)
 ```
 
 ```bash
@@ -84,10 +127,12 @@ pip install -r requirements.txt
 python inference.py --audio_dir <wav folder> --label_dir <json folder> --ckpt_path model.pt --output ./outputs/mission2.csv
 ```
 
-The data (AI-Hub) and the trained weights are not in this repository. All paths are relative to the repository: put the competition data (its `Training/` and `Validation/` folders) in `data/`. The Mission 2 training scripts read the utterances from a decoded 8 kHz cache in `mission2/notebook/audio_cache/` (`{split}.int16.bin` with `{split}.index.npz`). Pretrained models are downloaded from Hugging Face by the training scripts (`team-lucid/hubert-large-korean`, `kakaocorp/kanana-1.5-8b-base`, ...). Mission 3 inference loads Kanana from `mission3/kanana-1.5-8b-base/`:
+The data (AI-Hub) and the trained weights are not in this repository. All paths are relative to the repository: put the competition data (its `Training/` and `Validation/` folders) in `data/`. The Mission 2 training scripts read the utterances from a decoded 8 kHz cache in `mission2/notebook/audio_cache/` (`{split}.int16.bin` with `{split}.index.npz`). Pretrained models are downloaded from Hugging Face by the training scripts (`team-lucid/hubert-large-korean`, `kakaocorp/kanana-1.5-8b-base`, ...). Mission 3 inference loads Kanana from `mission3/kanana-1.5-8b-base/`, and Mission 4 from `mission4/kanana-1.5-8b-base/`:
 
 ```bash
 huggingface-cli download kakaocorp/kanana-1.5-8b-base --local-dir mission3/kanana-1.5-8b-base
 ```
+
+Mission 4 inference takes `--mission 4-1` or `--mission 4-2`, and its training scripts take the data folder as `--data_dir` ([mission4/README.md](mission4/README.md)).
 
 Mission 1 includes model code from [WeSpeaker](https://github.com/wenet-e2e/wespeaker) (Apache-2.0, `mission1/licenses/`), and Mission 2 the ResNetSE34V2 code from [voxceleb_trainer](https://github.com/clovaai/voxceleb_trainer) (MIT).
