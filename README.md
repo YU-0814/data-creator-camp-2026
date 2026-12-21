@@ -76,35 +76,35 @@ The transcript arrives piece by piece and the model sees only the call so far, w
 
 ### 4-1. A prediction at every piece (IoU, averaged over pieces)
 
-**Analysis: the Mission 3 model gives no answer early in the call.** Kanana scores 0.627 on the whole call but 0.490 averaged over all pieces. At pieces 1–3 no symptom reaches 0.5 in 43–53% of the answers, and an empty answer scores 0. The probabilities still rank the true symptoms higher at those moments (ROC-AUC 0.589), so the information is there but the 0.5 rule does not use it.
+**Analysis.** The Mission 3 model scores 0.627 on the whole call but 0.490 over all pieces. Early in the call no symptom reaches 0.5 and the empty answer scores 0, although the probabilities still rank the true symptoms higher (ROC-AUC 0.589 at the empty moments).
 
-**Design: a calibration head trained on the metric.** With the LLM frozen, one small MLP (769 parameters, shared by the nine symptoms) reads a symptom's own logit, the other eight logits in sorted order and log t, and adds a correction to the logit. The threshold stays at 0.5. The 0/1 answer cannot be differentiated, so the head maximizes the expected IoU of the answer when each symptom is selected independently with its probability (Nowozin, 2014).
+**Design: calibration head.** With the LLM frozen, a 769-parameter MLP reads a symptom's logit, the other eight logits and log t, and corrects the logit. The threshold stays at 0.5. The 0/1 answer cannot be differentiated, so the head is trained to maximize the expected IoU of the answer (Nowozin, 2014).
 
 <p align="center"><img src="mission4/notebook/figures/iou_head_structure.png" width="340"></p>
 
-**Design: train the LLM at every piece.** The LLM is causal, so the hidden state at the end of each piece sees only the call so far, and one forward pass gives a prediction at every piece. The Mission 3 loss is averaged over the pieces, and the LoRA updates of three seeds are averaged into one adapter.
+**Design: per-piece training.** The LLM is causal, so one forward pass gives a prediction at the end of every piece. The Mission 3 loss is averaged over the pieces, and the LoRA updates of three seeds are averaged into one adapter.
 
-**Result.** The head adds 0.034 to the Mission 3 model. Per-piece training changes nothing alone but adds 0.010 with the head, and the seed ensemble gives 0.5373 (rows: Mission 3 model, with the head, per-piece training, with the head, seed ensemble).
+**Result.** The head adds 0.034, per-piece training adds 0.010 only together with the head, and the seed ensemble gives 0.5373.
 
 <p align="center"><img src="figures/m4_per_piece_table.png" width="700"></p>
 
-**Analysis: what the head changes.** The empty answers at pieces 1–3 become answers that are partly right or all wrong (top, hatched: without the head), and the score rises most early in the call (bottom). For the final model, the head raises the score of 57.7% of the calls and lowers it in 12.7%.
+With the head, the empty answers at pieces 1–3 (43–53%, hatched) disappear, and the score rises most early in the call.
 
 <p align="center"><img src="figures/m4_calibration_head.png" width="440"></p>
 
 ### 4-2. One answer per call, and when to give it (macro F1 × earliness)
 
-The model stops once per call and only the answer at that piece is scored. The stop rule also uses 0.5, and the length of the call cannot be used. Stopping every call at the same piece gives 0.446 at best (piece 11).
+The model stops once per call, with a 0.5 rule and without knowing the length of the call. Stopping every call at the same piece gives 0.446 at best.
 
-**Design: a stop head on the frozen LLM.** An MLP outputs a stop probability at every piece, and the call stops at the first piece from the 5th on where it is 0.5 or more. Head ① reads log t and the nine symptom probabilities, and head ② also reads the LLM's hidden state. The loss follows ELECTS (Rußwurm et al., 2023): the symptom BCE weighted by the probability of first stopping at each piece, minus a reward for stopping early and correctly.
+**Design: stop head.** With the LLM frozen, an MLP outputs a stop probability at every piece, and the call stops when it first reaches 0.5 (from the 5th piece on). Head ① reads log t and the nine symptom probabilities, and head ② also reads the LLM's hidden state. The loss follows ELECTS (Rußwurm et al., 2023): the symptom loss where the head is likely to stop, minus a reward for stopping early and correctly.
 
 <p align="center"><img src="mission4/notebook/figures/stop_head_structure.png" width="400"></p>
 
-**Result.** Head ① gains 0.06 over the best fixed time, the hidden state adds another 0.011, and the seed ensemble gives 0.520 (columns: fixed stop time, head ①, head ②, seed ensemble of ②).
+**Result.** 0.507 with head ①, 0.518 with head ②, and 0.520 with the seed ensemble.
 
 <p align="center"><img src="figures/m4_stop_head_table.png" width="700"></p>
 
-**Analysis: what the hidden state adds.** Compared call by call, the gain of head ② is largest in the calls it stops one piece later than head ① (below, red: change in the 4-2 score). To test what it reads, we labeled every moment by whether waiting gives a higher 4-2 score than stopping (for analysis only: the label uses the answer and the length of the call), removed the part explained by the probabilities and log t, and took the direction in the hidden state that predicts the rest, the delay score. Erasing the delay score from the input of head ② lowers it from 0.518 to 0.511, while erasing a control score made from shuffled labels changes nothing. In the calls it delays, the caller is still describing a medical history or how the accident happened, and the stop comes after the present symptom is stated.
+**Analysis: what the hidden state adds.** Head ② gains most in the calls it stops one piece later than head ① (below). We then took the direction in the hidden state that predicts whether waiting is better than stopping, after removing what the probabilities and log t explain (the delay score; its label uses the answer, so it is for analysis only). Erasing it from the input of head ② lowers 0.518 to 0.511, while erasing a control direction changes nothing. The delayed calls are those where the caller is still describing a medical history or how the accident happened.
 
 <p align="center"><img src="figures/m4_stop_time_shift.png" width="560"></p>
 
