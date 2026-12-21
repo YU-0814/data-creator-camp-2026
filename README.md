@@ -1,6 +1,10 @@
 # 119 Emergency Calls: Speaker and Symptom Recognition
 
-Four tasks on Korean 119 emergency calls (recordings and transcripts): the caller's gender from audio, caller or dispatcher for each utterance, the patient's symptoms from the transcript, and the symptoms while the call is still in progress. Team Melius, 2026 Data+AI Creator Camp (university track): Missions 1–3 are the preliminary round (October 2026) and Mission 4 is the final round (November 2026). Slides (Korean): [Melius.pdf](Melius.pdf) for the preliminary round, [Melius_mission4.pdf](Melius_mission4.pdf) for the final round.
+Four tasks on Korean 119 emergency calls (recordings and transcripts): the caller's gender from audio, caller or dispatcher for each utterance, the patient's symptoms from the transcript, and the symptoms while the call is still in progress.
+
+Team Melius, 2026 Data+AI Creator Camp (university track). Missions 1–3 are the preliminary round (October 2026) and Mission 4 is the final round (November 2026).
+
+Slides (Korean): [Melius.pdf](Melius.pdf) for the preliminary round, [Melius_mission4.pdf](Melius_mission4.pdf) for the final round.
 
 Rules of both rounds: only the provided data (AI-Hub, 119 emergency call speech recognition, Seoul calls for training), Validation never used for training, and every decision threshold fixed at 0.5. All scores are on the Validation set (3,640 calls).
 
@@ -16,7 +20,9 @@ Rules of both rounds: only the provided data (AI-Hub, 119 emergency call speech 
 
 <p align="center"><img src="figures/m1_errors_by_model.png" width="640"></p>
 
-Fine-tuning the whole backbone gives no further gain (98.30 ± 0.21%). Some of the remaining 59 errors are calls where the caller changes mid-call or the label is wrong. [notebook](mission1/notebook/MISSION1.ipynb)
+Fine-tuning the whole backbone gives no further gain (98.30 ± 0.21%). Some of the remaining 59 errors are calls where the caller changes mid-call or the label is wrong.
+
+[notebook](mission1/notebook/MISSION1.ipynb)
 
 ## Mission 2. Caller or dispatcher, per utterance: 93.14%
 
@@ -30,7 +36,9 @@ Fine-tuning the whole backbone gives no further gain (98.30 ± 0.21%). Some of t
 
 <p align="center"><img src="figures/m2_error_rate_by_length.png" width="560"></p>
 
-**Word information explains it.** Models whose representation carries more word information do better on short utterances: PWCCA between the representation and the identity of short phrases is 0.09, 0.15, 0.19 and 0.30 for ECAPA-TDNN, ResNetSE34V2, HuBERT English and HuBERT Korean, the same order as their accuracy under 1 s. Layer by layer in HuBERT-base, word information (left) rises toward the upper layers while acoustic information (eGeMAPS, right) falls. Fine-tuned for this task (solid), the English model loses most of its word information in the top layers (0.19 at layer 12) while the Korean model keeps it (0.30).
+**Word information explains it.** Models whose representation carries more word information do better on short utterances: PWCCA between the representation and the identity of short phrases is 0.09, 0.15, 0.19 and 0.30 for ECAPA-TDNN, ResNetSE34V2, HuBERT English and HuBERT Korean, the same order as their accuracy under 1 s.
+
+Layer by layer in HuBERT-base, word information (left) rises toward the upper layers while acoustic information (eGeMAPS, right) falls. Fine-tuned for this task (solid), the English model loses most of its word information in the top layers (0.19 at layer 12) while the Korean model keeps it (0.30).
 
 <p align="center"><img src="figures/m2_cca_layers.png" width="600"></p>
 
@@ -62,7 +70,9 @@ Positives that only Kanana gets right survive full shuffling 44.1% of the time, 
 
 <p align="center"><img src="figures/m3_behavior_test.png" width="560"></p>
 
-Many of the remaining errors are calls whose label does not match what was said, and symptoms that often come together (nausea, dizziness, vomiting) are confused with each other. [notebook](mission3/notebook/MISSION3.ipynb)
+Many of the remaining errors are calls whose label does not match what was said, and symptoms that often come together (nausea, dizziness, vomiting) are confused with each other.
+
+[notebook](mission3/notebook/MISSION3.ipynb)
 
 ## Mission 4. Symptoms while the call is in progress: 4-1 0.537, 4-2 0.520
 
@@ -78,9 +88,11 @@ The transcript arrives piece by piece and the model sees only the call so far, w
 
 **Design: per-piece training.** The loss is taken at the end of every piece in one forward pass, and the LoRA updates of three seeds are averaged into one adapter.
 
-**Result.** The head adds 0.034, per-piece training adds 0.010 with the head, and the seed ensemble gives 0.5373. With the head, the empty answers at pieces 1–3 (43–53%) disappear.
+**Result.** The head adds 0.034, per-piece training adds 0.010 with the head, and the seed ensemble gives 0.5373.
 
 <p align="center"><img src="figures/m4_per_piece_table.png" width="700"></p>
+
+With the head, the empty answers at pieces 1–3 (43–53%) disappear.
 
 <p align="center"><img src="figures/m4_calibration_head.png" width="440"></p>
 
@@ -109,6 +121,8 @@ The transcript arrives piece by piece and the model sees only the call so far, w
 
 ## Run
 
+Every mission folder has the same layout:
+
 ```
 mission{1,2,3,4}/
   inference.py, model.py       submitted inference, one command per task
@@ -118,18 +132,25 @@ mission{1,2,3,4}/
   notebook/figures/            model diagrams (mission 4)
 ```
 
+Inference, for example Mission 2:
+
 ```bash
 cd mission2
 pip install -r requirements.txt
-python inference.py --audio_dir <wav folder> --label_dir <json folder> --ckpt_path model.pt --output ./outputs/mission2.csv
+python inference.py --audio_dir <wav folder> --label_dir <json folder> \
+    --ckpt_path model.pt --output ./outputs/mission2.csv
 ```
 
-The data (AI-Hub) and the trained weights are not in this repository. All paths are relative to the repository: put the competition data (its `Training/` and `Validation/` folders) in `data/`. The Mission 2 training scripts read the utterances from a decoded 8 kHz cache in `mission2/notebook/audio_cache/` (`{split}.int16.bin` with `{split}.index.npz`). Pretrained models are downloaded from Hugging Face by the training scripts (`team-lucid/hubert-large-korean`, `kakaocorp/kanana-1.5-8b-base`, ...). Mission 3 inference loads Kanana from `mission3/kanana-1.5-8b-base/`, and Mission 4 from `mission4/kanana-1.5-8b-base/`:
+The data (AI-Hub) and the trained weights are not in this repository. All paths are relative to the repository.
+
+- **Data.** Put the competition data (its `Training/` and `Validation/` folders) in `data/`. The Mission 4 training scripts take the data folder as `--data_dir`.
+- **Mission 2 audio cache.** The Mission 2 training scripts read the utterances from a decoded 8 kHz cache in `mission2/notebook/audio_cache/` (`{split}.int16.bin` with `{split}.index.npz`).
+- **Pretrained models.** The training scripts download them from Hugging Face (`team-lucid/hubert-large-korean`, `kakaocorp/kanana-1.5-8b-base`, ...).
+- **Kanana for inference.** Mission 3 loads it from `mission3/kanana-1.5-8b-base/`, and Mission 4 from `mission4/kanana-1.5-8b-base/`.
+- **Mission 4 inference.** It takes `--mission 4-1` or `--mission 4-2` ([mission4/README.md](mission4/README.md)).
 
 ```bash
 huggingface-cli download kakaocorp/kanana-1.5-8b-base --local-dir mission3/kanana-1.5-8b-base
 ```
-
-Mission 4 inference takes `--mission 4-1` or `--mission 4-2`, and its training scripts take the data folder as `--data_dir` ([mission4/README.md](mission4/README.md)).
 
 Mission 1 includes model code from [WeSpeaker](https://github.com/wenet-e2e/wespeaker) (Apache-2.0, `mission1/licenses/`), and Mission 2 the ResNetSE34V2 code from [voxceleb_trainer](https://github.com/clovaai/voxceleb_trainer) (MIT).
